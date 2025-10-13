@@ -47,6 +47,9 @@ export function SiteNav() {
           <NavLink to="/about" className={linkClass}>
             About
           </NavLink>
+          <NavLink to="/login" className={linkClass}>
+            Login
+          </NavLink>
           <NavLink to="/feedback" className={linkClass}>
             Feedback
           </NavLink>
