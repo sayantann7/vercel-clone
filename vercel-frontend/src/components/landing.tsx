@@ -6,10 +6,11 @@ import { CardTitle, CardDescription, CardHeader, CardContent, Card, CardFooter }
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { useState, useEffect, useCallback } from "react"
-import { Github, Upload, Rocket, ExternalLink, Copy, Check, RefreshCw } from "lucide-react"
+import { Upload, Rocket, ExternalLink, Copy, Check } from "lucide-react"
 import axios from "axios"
-import { ThemeToggle } from "./theme-toggle"
+import { SiteShell } from "@/components/layout/site-shell"
 
 const BACKEND_UPLOAD_URL = "http://34.100.177.101:3001";
 
@@ -28,6 +29,11 @@ export function Landing() {
   const [statusLogs, setStatusLogs] = useState<StatusLog[]>([]);
   const [copied, setCopied] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [projectType, setProjectType] = useState<'frontend' | 'backend'>('frontend');
+  const [envVars, setEnvVars] = useState("");
+  const [installCommand, setInstallCommand] = useState("npm install");
+  const [buildCommand, setBuildCommand] = useState("");
+  const [runCommand, setRunCommand] = useState("npm start");
 
   const pushLog = useCallback((message: string, kind: StatusLog["kind"] = "info") => {
     setStatusLogs((l) => [...l, { ts: Date.now(), message, kind }]);
@@ -44,9 +50,16 @@ export function Landing() {
     if (!repoUrl.trim()) return;
     setUploading(true);
     setError(null);
-    pushLog("Starting deployment…");
+    pushLog(`Starting ${projectType} deployment…`);
     try {
-      const res = await axios.post(`${BACKEND_UPLOAD_URL}/deploy`, { repoUrl });
+      const res = await axios.post(`${BACKEND_UPLOAD_URL}/deploy`, { 
+        repoUrl,
+        projectType,
+        envVars,
+        installCommand: installCommand || "npm install",
+        buildCommand: buildCommand || "",
+        runCommand: runCommand || (projectType === 'backend' ? 'npm start' : 'npm run build')
+      });
       setUploadId(res.data.id);
       pushLog(`Deployment queued with id ${res.data.id}`);
       pollStatus(res.data.id);
@@ -61,7 +74,7 @@ export function Landing() {
     setChecking(true);
     const interval = setInterval(async () => {
       try {
-        const response = await axios.get(`${BACKEND_UPLOAD_URL}/status?id=${id}`);
+        const response = await axios.get(`${BACKEND_UPLOAD_URL}/status?id=${id}&projectType=${projectType}`);
         const status = response.data.status;
         pushLog(`Status: ${status}`);
         if (status === "deployed") {
@@ -77,7 +90,11 @@ export function Landing() {
     }, 3000);
   };
 
-  const deployedUrl = uploadId ? `http://${uploadId}.ziphub.site` : "";
+  const deployedUrl = uploadId 
+    ? projectType === 'backend' 
+      ? `http://${uploadId}.api.ziphub.site` 
+      : `http://${uploadId}.ziphub.site`
+    : "";
 
   const copyUrl = async () => {
     if (!deployedUrl) return;
@@ -98,66 +115,38 @@ export function Landing() {
   }, []);
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-grid dark:bg-grid-dark">
-      <GradientBackdrop />
-      <div className="relative z-10 flex flex-col min-h-screen">
-        <SiteNav />
-        <main className="flex-1 flex flex-col items-center px-4 pb-16">
-          <Hero />
-          <section className="w-full max-w-3xl mt-10 grid md:grid-cols-2 gap-8 soft-fade" style={{animationDelay:'.08s'}}>
-            <DeployCard
-              repoUrl={repoUrl}
-              setRepoUrl={setRepoUrl}
-              uploading={uploading}
-              uploadId={uploadId}
-              startDeployment={startDeployment}
-              checking={checking}
-            />
-            <StatusCard
-              deployed={deployed}
-              deployedUrl={deployedUrl}
-              copyUrl={copyUrl}
-              copied={copied}
-              error={error}
-              statusLogs={statusLogs}
-            />
-          </section>
-        </main>
-        <Footer />
-        <div className="fixed bottom-4 right-4"><ThemeToggle /></div>
-      </div>
-    </div>
+    <SiteShell mainClassName="flex flex-col items-center px-4 pb-16">
+      <Hero />
+      <section className="w-full max-w-3xl mt-10 grid md:grid-cols-2 gap-8 soft-fade" style={{animationDelay:'.08s'}}>
+        <DeployCard
+          repoUrl={repoUrl}
+          setRepoUrl={setRepoUrl}
+          uploading={uploading}
+          uploadId={uploadId}
+          startDeployment={startDeployment}
+          checking={checking}
+          projectType={projectType}
+          setProjectType={setProjectType}
+          envVars={envVars}
+          setEnvVars={setEnvVars}
+          installCommand={installCommand}
+          setInstallCommand={setInstallCommand}
+          buildCommand={buildCommand}
+          setBuildCommand={setBuildCommand}
+          runCommand={runCommand}
+          setRunCommand={setRunCommand}
+        />
+        <StatusCard
+          deployed={deployed}
+          deployedUrl={deployedUrl}
+          copyUrl={copyUrl}
+          copied={copied}
+          error={error}
+          statusLogs={statusLogs}
+        />
+      </section>
+    </SiteShell>
   )
-}
-
-// --- Layout Components ---
-function SiteNav() {
-  return (
-    <header className="w-full backdrop-blur supports-[backdrop-filter]:bg-white/60 dark:supports-[backdrop-filter]:bg-black/40 border-b border-border/60 sticky top-0 z-20">
-      <div className="max-w-6xl mx-auto flex items-center justify-between h-14 px-4">
-        <div className="flex items-center gap-2 font-semibold">
-          <Rocket data-launch-icon className="h-5 w-5 text-primary" />
-          <span className="text-lg tracking-tight">ZipHub</span>
-        </div>
-        <div className="flex items-center gap-3 text-sm">
-          <a className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors" href="https://github.com" target="_blank" rel="noreferrer">
-            <Github className="h-4 w-4" /> GitHub
-          </a>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="mt-auto w-full border-t border-border/60 bg-background/70 backdrop-blur">
-      <div className="max-w-6xl mx-auto px-4 py-6 text-xs text-muted-foreground flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <p>© {new Date().getFullYear()} ZipHub. Fast frictionless deploys.</p>
-        <p className="opacity-70">Built with love & open source.</p>
-      </div>
-    </footer>
-  );
 }
 
 // --- Hero Section ---
@@ -175,13 +164,28 @@ function Hero() {
 }
 
 // --- Deploy Form Card ---
-function DeployCard({ repoUrl, setRepoUrl, uploading, uploadId, startDeployment, checking }: {
+function DeployCard({ 
+  repoUrl, setRepoUrl, uploading, uploadId, startDeployment, checking, 
+  projectType, setProjectType, envVars, setEnvVars,
+  installCommand, setInstallCommand, buildCommand, setBuildCommand,
+  runCommand, setRunCommand
+}: {
   repoUrl: string;
   setRepoUrl: (v: string) => void;
   uploading: boolean;
   uploadId: string;
   startDeployment: () => void;
   checking: boolean;
+  projectType: 'frontend' | 'backend';
+  setProjectType: (v: 'frontend' | 'backend') => void;
+  envVars: string;
+  setEnvVars: (v: string) => void;
+  installCommand: string;
+  setInstallCommand: (v: string) => void;
+  buildCommand: string;
+  setBuildCommand: (v: string) => void;
+  runCommand: string;
+  setRunCommand: (v: string) => void;
 }) {
   const disabled = uploading || (!!uploadId && !checking);
   const launchRocket = (e: React.MouseEvent) => {
@@ -230,6 +234,29 @@ function DeployCard({ repoUrl, setRepoUrl, uploading, uploadId, startDeployment,
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
+          <Label>Project Type</Label>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant={projectType === 'frontend' ? 'default' : 'outline'}
+              onClick={() => setProjectType('frontend')}
+              disabled={uploading}
+              className="flex-1"
+            >
+              Frontend
+            </Button>
+            <Button
+              type="button"
+              variant={projectType === 'backend' ? 'default' : 'outline'}
+              onClick={() => setProjectType('backend')}
+              disabled={uploading}
+              className="flex-1"
+            >
+              Backend
+            </Button>
+          </div>
+        </div>
+        <div className="space-y-2">
           <Label htmlFor="github-url">Repository URL</Label>
           <Input
             id="github-url"
@@ -240,6 +267,57 @@ function DeployCard({ repoUrl, setRepoUrl, uploading, uploadId, startDeployment,
             className="placeholder:text-muted-foreground/60"
           />
         </div>
+        
+        <div className="space-y-2">
+          <Label htmlFor="env-vars">Environment Variables (Optional)</Label>
+          <Textarea
+            id="env-vars"
+            value={envVars}
+            disabled={uploading}
+            onChange={(e) => setEnvVars(e.target.value)}
+            placeholder="KEY1=value1&#10;KEY2=value2&#10;DATABASE_URL=postgres://..."
+            className="placeholder:text-muted-foreground/60 font-mono text-xs"
+            rows={3}
+          />
+          <p className="text-xs text-muted-foreground">One per line, format: KEY=value</p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="install-cmd">Install Command</Label>
+          <Input
+            id="install-cmd"
+            value={installCommand}
+            disabled={uploading}
+            onChange={(e) => setInstallCommand(e.target.value)}
+            placeholder="npm install"
+            className="placeholder:text-muted-foreground/60 font-mono text-sm"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="build-cmd">Build Command (Optional)</Label>
+          <Input
+            id="build-cmd"
+            value={buildCommand}
+            disabled={uploading}
+            onChange={(e) => setBuildCommand(e.target.value)}
+            placeholder={projectType === 'frontend' ? 'npm run build' : 'Leave empty for backend'}
+            className="placeholder:text-muted-foreground/60 font-mono text-sm"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="run-cmd">{projectType === 'backend' ? 'Start Command' : 'Build Command Default'}</Label>
+          <Input
+            id="run-cmd"
+            value={runCommand}
+            disabled={uploading}
+            onChange={(e) => setRunCommand(e.target.value)}
+            placeholder={projectType === 'backend' ? 'npm start' : 'npm run build'}
+            className="placeholder:text-muted-foreground/60 font-mono text-sm"
+          />
+        </div>
+
         <Button
           onClick={(e) => { if (!uploading && !uploadId) launchRocket(e); startDeployment(); }}
           disabled={!repoUrl.trim() || disabled}
@@ -302,16 +380,6 @@ function StatusCard({ deployed, deployedUrl, copyUrl, copied, error, statusLogs 
         )}
       </CardContent>
     </Card>
-  );
-}
-
-// --- Decorative Gradient Background ---
-function GradientBackdrop() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-      <div className="absolute -top-40 left-1/2 -translate-x-1/2 h-[700px] w-[1100px] rounded-full bg-gradient-to-tr from-indigo-500/30 via-sky-400/20 to-fuchsia-400/30 blur-3xl opacity-60 dark:opacity-40" />
-      <div className="absolute bottom-[-200px] right-[-200px] h-[500px] w-[500px] rounded-full bg-gradient-to-tr from-fuchsia-500/20 via-violet-500/20 to-amber-400/30 blur-3xl opacity-70 dark:opacity-40" />
-    </div>
   );
 }
 
